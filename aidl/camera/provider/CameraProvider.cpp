@@ -439,6 +439,9 @@ ndk::ScopedAStatus CameraProvider::getCameraDeviceInterface(
 
 ndk::ScopedAStatus CameraProvider::notifyDeviceStateChange(int64_t newState) {
     ALOGD("%s: New device state: 0x%" PRIx64, __FUNCTION__, newState);
+    if (mModule == nullptr) {
+        return fromStatus(Status::OK);
+    }
     uint64_t state = static_cast<uint64_t>(newState);
     mModule->notifyDeviceStateChange(state);
     return fromStatus(Status::OK);
