@@ -1115,6 +1115,17 @@ typedef struct camera_module {
      */
     int (*set_torch_mode)(const char* camera_id, bool enabled);
 
+#ifdef CAMERA_NEEDS_SEC_TORCH_STRENGTH_BEFORE_INIT
+    /**
+     * set_torch_mode_strength:
+     *
+     * Same as set_torch_mode but with support for specifying the strength level.
+     *
+     * Placed before init() on Samsung HALs that were built against this layout.
+     */
+    int (*set_torch_mode_strength)(const char* camera_id, bool enabled, int32_t strength);
+#endif
+
     /**
      * init:
      *
@@ -1241,6 +1252,7 @@ typedef struct camera_module {
      */
     void (*notify_device_state_change)(uint64_t deviceState);
 
+#ifndef CAMERA_NEEDS_SEC_TORCH_STRENGTH_BEFORE_INIT
     /**
      * set_torch_mode_strength:
      *
@@ -1248,6 +1260,7 @@ typedef struct camera_module {
      *
      */
     int (*set_torch_mode_strength)(const char* camera_id, bool enabled, int32_t strength);
+#endif
 
     /* reserved for future use */
     void* reserved[2];

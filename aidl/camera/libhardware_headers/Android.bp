@@ -11,6 +11,7 @@ soong_config_module_type {
         "needs_sec_get_cam_pos_v1",
         "needs_sec_get_cam_pos_v2",
         "needs_sec_reserved_field",
+        "needs_sec_torch_strength_before_init",
         "usage_64bit",
     ],
     properties: ["cflags"],
@@ -27,6 +28,9 @@ samsung_camera3 {
         },
         needs_sec_reserved_field: {
             cflags: ["-DCAMERA_NEEDS_SEC_RESERVED_FIELD"],
+        },
+        needs_sec_torch_strength_before_init: {
+            cflags: ["-DCAMERA_NEEDS_SEC_TORCH_STRENGTH_BEFORE_INIT"],
         },
         usage_64bit: {
             cflags: ["-DCAMERA_64BIT_USAGE"],
