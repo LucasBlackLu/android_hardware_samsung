@@ -159,7 +159,7 @@ CameraProvider::CameraProvider()
 CameraProvider::~CameraProvider() {}
 
 bool CameraProvider::initCamera(int id) {
-    struct camera_info info;
+    struct camera_info info = {};
     auto rc = mModule->getCameraInfo(id, &info);
     if (rc != NO_ERROR) {
         ALOGE("%s: Camera info query failed!", __func__);
@@ -229,11 +229,10 @@ bool CameraProvider::initialize() {
     };
     for (int i : extraIDs) {
         if (initCamera(i)) {
-            mModule.clear();
-            return true;
-        } else {
-            mNumberOfLegacyCameras++;
+            ALOGW("Extra camera %d is not available", i);
+            continue;
         }
+        mNumberOfLegacyCameras++;
     }
 
     return false;  // mInitFailed
@@ -377,6 +376,10 @@ ndk::ScopedAStatus CameraProvider::getCameraIdList(std::vector<std::string>* _ai
         return fromStatus(Status::ILLEGAL_ARGUMENT);
     }
 
+    if (mModule == nullptr) {
+        return fromStatus(Status::OK);
+    }
+
     for (auto const& deviceNamePair : mCameraDeviceNames) {
         if (std::stoi(deviceNamePair.first) >= mNumberOfLegacyCameras) {
             // External camera devices must be reported through the device status change callback,
@@ -394,6 +397,10 @@ ndk::ScopedAStatus CameraProvider::getCameraDeviceInterface(
         const std::string& in_cameraDeviceName, std::shared_ptr<ICameraDevice>* _aidl_return) {
     if (_aidl_return == nullptr) {
         return fromStatus(Status::ILLEGAL_ARGUMENT);
+    }
+    if (mModule == nullptr) {
+        *_aidl_return = nullptr;
+        return fromStatus(Status::INTERNAL_ERROR);
     }
     std::string cameraId, deviceVersion;
     bool match = matchDeviceName(in_cameraDeviceName, &deviceVersion, &cameraId);
