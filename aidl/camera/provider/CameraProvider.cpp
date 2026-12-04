@@ -162,7 +162,7 @@ bool CameraProvider::initCamera(int id) {
     struct camera_info info = {};
     auto rc = mModule->getCameraInfo(id, &info);
     if (rc != NO_ERROR) {
-        ALOGE("%s: Camera info query failed!", __func__);
+        ALOGE("%s: Camera %d info query failed!", __func__, id);
         return true;
     }
 
@@ -218,8 +218,7 @@ bool CameraProvider::initialize() {
     mNumberOfLegacyCameras = mModule->getNumberOfCameras();
     for (int i = 0; i < mNumberOfLegacyCameras; i++) {
         if (initCamera(i)) {
-            mModule.clear();
-            return true;
+            ALOGW("Camera %d is not available", i);
         }
     }
     std::vector<int> extraIDs = {
