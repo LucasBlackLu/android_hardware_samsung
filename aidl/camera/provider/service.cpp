@@ -23,6 +23,7 @@
 #include <android/binder_manager.h>
 #include <android/binder_process.h>
 #include <log/log.h>
+#include <signal.h>
 
 using ::android::hardware::camera::provider::implementation::CameraProvider;
 
@@ -33,6 +34,10 @@ const int HWBINDER_THREAD_COUNT = 6;
 
 int main() {
     ALOGI("CameraProvider: samsung service is starting.");
+
+    // The Samsung HAL writes to sockets (RIL IPC, FastAEC) whose peers may have
+    // gone away; a SIGPIPE there must not take down the whole provider.
+    signal(SIGPIPE, SIG_IGN);
 
     ABinderProcess_setThreadPoolMaxThreadCount(HWBINDER_THREAD_COUNT);
     ABinderProcess_startThreadPool();
