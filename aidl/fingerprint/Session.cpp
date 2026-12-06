@@ -115,6 +115,9 @@ ndk::ScopedAStatus Session::enroll(const HardwareAuthToken& hat,
         mHal.request(SEM_REQUEST_FORCE_CBGE, 1);
     }
 
+    mHal.request(FINGERPRINT_REQUEST_ENROLL_TYPE, 1);
+    mHal.request(FINGERPRINT_REQUEST_ENROLL_SESSION, mUserId);
+
     hw_auth_token_t authToken;
     translate(hat, authToken);
 
