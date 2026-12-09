@@ -21,6 +21,7 @@ namespace biometrics {
 namespace fingerprint {
 
 inline void translate(const HardwareAuthToken& authToken, hw_auth_token_t& hat) {
+    hat.version = HW_AUTH_TOKEN_VERSION;
     hat.challenge = authToken.challenge;
     hat.user_id = authToken.userId;
     hat.authenticator_id = authToken.authenticatorId;

@@ -72,9 +72,8 @@ ndk::ScopedAStatus Session::enroll(const HardwareAuthToken& hat,
     }
 
     mHal.request(FINGERPRINT_REQUEST_ENROLL_TYPE, 1);
-    mHal.request(FINGERPRINT_REQUEST_ENROLL_SESSION, mUserId);
 
-    hw_auth_token_t authToken;
+    hw_auth_token_t authToken{};
     translate(hat, authToken);
 
     int32_t error = mHal.ss_fingerprint_enroll(&authToken, mUserId, 0 /* timeoutSec */);
