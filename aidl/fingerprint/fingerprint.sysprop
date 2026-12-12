@@ -85,3 +85,12 @@ prop {
     access: Readonly
     api_name: "screen_off_press_delay"
 }
+
+# drive the Samsung touch controller's under-display scan (t2q)
+prop {
+    prop_name: "ro.vendor.fingerprint.tsp_fod"
+    type: Boolean
+    scope: Internal
+    access: Readonly
+    api_name: "tsp_fod"
+}

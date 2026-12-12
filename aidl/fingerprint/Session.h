@@ -79,9 +79,6 @@ class Session : public BnSession {
     // The QBT TA accepts 11 enrollment samples and returns a hard error on
     // the 12th one, which the vendor library reports as SYSTEM_FAILURE. Once
     // we are that far, report the enrollment as complete to the framework.
-    bool mEnrolling = false;
-    int32_t mEnrollRemaining = 100;
-    int32_t mEnrollFid = 0;
 
     Error VendorErrorFilter(int32_t error, int32_t* vendorCode);
     AcquiredInfo VendorAcquiredFilter(int32_t info, int32_t* vendorCode);
