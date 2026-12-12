@@ -5,6 +5,7 @@
  */
 
 #include "Session.h"
+
 #include "CancellationSignal.h"
 #include "Legacy2Aidl.h"
 #include "VendorConstants.h"
@@ -72,11 +73,17 @@ ndk::ScopedAStatus Session::enroll(const HardwareAuthToken& hat,
     }
 
     mHal.request(FINGERPRINT_REQUEST_ENROLL_TYPE, 1);
+    mHal.request(36, static_cast<int32_t>(mDisplayState));
 
     hw_auth_token_t authToken{};
     translate(hat, authToken);
 
-    int32_t error = mHal.ss_fingerprint_enroll(&authToken, mUserId, 0 /* timeoutSec */);
+    int32_t error;
+    mEnrolling = true;
+    mEnrollRemaining = 100;
+    mEnrollFid = 0;
+    error = mHal.ss_fingerprint_enroll(&authToken, mUserId, 0 /* timeoutSec */);
+    mEnrolling = false;
     if (error) {
         LOG(ERROR) << "ss_fingerprint_enroll failed: " << error;
         mCb->onError(Error::UNABLE_TO_PROCESS, error);
@@ -95,6 +102,9 @@ ndk::ScopedAStatus Session::enroll(const HardwareAuthToken& hat,
 ndk::ScopedAStatus Session::authenticate(int64_t operationId,
                                          std::shared_ptr<ICancellationSignal>* out) {
     LOG(INFO) << "authenticate";
+
+    mEnrollFid = 0;
+    mEnrollRemaining = 100;
 
     int32_t error = mHal.ss_fingerprint_authenticate(operationId, mUserId);
     if (error) {
@@ -201,9 +211,6 @@ ndk::ScopedAStatus Session::onPointerDown(int32_t /*pointerId*/, int32_t /*x*/, 
                                           float /*minor*/, float /*major*/) {
     LOG(INFO) << "onPointerDown";
 
-    if (FingerprintHalProperties::request_touch_event().value_or(false)) {
-        mHal.request(SEM_REQUEST_TOUCH_EVENT, 2);
-    }
     checkSensorLockout();
     mCb->onAcquired(AcquiredInfo::START, 0);
 
@@ -213,9 +220,6 @@ ndk::ScopedAStatus Session::onPointerDown(int32_t /*pointerId*/, int32_t /*x*/, 
 ndk::ScopedAStatus Session::onPointerUp(int32_t /*pointerId*/) {
     LOG(INFO) << "onPointerUp";
 
-    if (FingerprintHalProperties::request_touch_event().value_or(false)) {
-        mHal.request(SEM_REQUEST_TOUCH_EVENT, 1);
-    }
 
     return ndk::ScopedAStatus::ok();
 }
@@ -263,6 +267,9 @@ ndk::ScopedAStatus Session::onPointerUpWithContext(const PointerContext& context
 
 ndk::ScopedAStatus Session::onContextChanged(const OperationContext& context) {
     mDisplayState = context.displayState;
+    // Samsung request 36 (set_display_status); the vendor library uses it to
+    // select the sensor capture mode.
+    mHal.request(36, static_cast<int32_t>(mDisplayState));
     return ndk::ScopedAStatus::ok();
 }
 
@@ -403,17 +410,19 @@ void Session::notify(const fingerprint_msg_t* msg) {
         case FINGERPRINT_ERROR: {
             int32_t vendorCode = 0;
             Error result = VendorErrorFilter(msg->data.error, &vendorCode);
-            LOG(DEBUG) << "onError(" << static_cast<int>(result) << ")";
+            LOG(INFO) << "onError(" << static_cast<int>(result) << ", vendor=" << vendorCode << ")";
             mCb->onError(result, vendorCode);
         } break;
         case FINGERPRINT_ACQUIRED: {
             int32_t vendorCode = 0;
             AcquiredInfo result =
                     VendorAcquiredFilter(msg->data.acquired.acquired_info, &vendorCode);
-            LOG(DEBUG) << "onAcquired(" << static_cast<int>(result) << ")";
+            LOG(INFO) << "onAcquired(" << static_cast<int>(result) << ", vendor=" << vendorCode << ")";
             mCb->onAcquired(result, vendorCode);
         } break;
         case FINGERPRINT_TEMPLATE_ENROLLING:
+            mEnrollRemaining = msg->data.enroll.samples_remaining;
+            mEnrollFid = msg->data.enroll.finger.fid;
             if (FingerprintHalProperties::uses_percentage_samples().value_or(false)) {
                 const_cast<fingerprint_msg_t*>(msg)->data.enroll.samples_remaining =
                         100 - msg->data.enroll.samples_remaining;
@@ -423,7 +432,7 @@ void Session::notify(const fingerprint_msg_t* msg) {
                     mHal.ss_fingerprint_cancel();
                 }
             }
-            LOG(DEBUG) << "onEnrollResult(fid=" << msg->data.enroll.finger.fid
+            LOG(INFO) << "onEnrollResult(fid=" << msg->data.enroll.finger.fid
                        << ", gid=" << msg->data.enroll.finger.gid
                        << ", rem=" << msg->data.enroll.samples_remaining << ")";
             mCb->onEnrollmentProgress(msg->data.enroll.finger.fid,
