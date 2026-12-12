@@ -16,6 +16,11 @@
 
 #include <dirent.h>
 #include <endian.h>
+#include <fcntl.h>
+#include <unistd.h>
+
+#include <cerrno>
+#include <string>
 #include <thread>
 
 using namespace ::android::fingerprint::samsung;
@@ -43,6 +48,29 @@ Session::Session(LegacyHAL hal, int userId, std::shared_ptr<ISessionCallback> cb
     char filename[64];
     snprintf(filename, sizeof(filename), FINGERPRINT_DATA_DIR, userId);
     mHal.ss_fingerprint_set_active_group(userId, filename);
+}
+
+/*
+ * The Samsung touch controller has to be told to scan the under-display area;
+ * without it its INTR2 line never wakes the fingerprint sensor, so neither
+ * enrollment nor authentication captures anything.
+ */
+static void setTspFod(bool enable) {
+    static const char* const kCommands[] = {"fod_enable", "fod_icon_visible"};
+
+    for (const char* command : kCommands) {
+        int fd = open("/sys/class/sec/tsp/cmd", O_WRONLY | O_CLOEXEC);
+        if (fd < 0) {
+            LOG(ERROR) << "Failed to open the TSP command node: " << strerror(errno);
+            return;
+        }
+
+        std::string cmd = std::string(command) + (enable ? ",1" : ",0");
+        if (write(fd, cmd.c_str(), cmd.size()) < 0) {
+            LOG(ERROR) << "Failed to write " << cmd << ": " << strerror(errno);
+        }
+        close(fd);
+    }
 }
 
 ndk::ScopedAStatus Session::generateChallenge() {
@@ -78,6 +106,8 @@ ndk::ScopedAStatus Session::enroll(const HardwareAuthToken& hat,
     hw_auth_token_t authToken{};
     translate(hat, authToken);
 
+    setTspFod(true);
+
     int32_t error;
     mEnrolling = true;
     mEnrollRemaining = 100;
@@ -105,6 +135,8 @@ ndk::ScopedAStatus Session::authenticate(int64_t operationId,
 
     mEnrollFid = 0;
     mEnrollRemaining = 100;
+
+    setTspFod(true);
 
     int32_t error = mHal.ss_fingerprint_authenticate(operationId, mUserId);
     if (error) {
@@ -201,6 +233,7 @@ ndk::ScopedAStatus Session::resetLockout(const HardwareAuthToken& /*hat*/) {
 
 ndk::ScopedAStatus Session::close() {
     LOG(INFO) << "close";
+    setTspFod(false);
     mClosed = true;
     mCb->onSessionClosed();
     AIBinder_DeathRecipient_delete(mDeathRecipient);
@@ -282,6 +315,8 @@ ndk::ScopedAStatus Session::setIgnoreDisplayTouches(bool /*shouldIgnore*/) {
 }
 
 ndk::ScopedAStatus Session::cancel() {
+    setTspFod(false);
+
     int32_t ret = mHal.ss_fingerprint_cancel();
 
     if (ret == 0) {
