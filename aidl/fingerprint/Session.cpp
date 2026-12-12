@@ -56,7 +56,7 @@ Session::Session(LegacyHAL hal, int userId, std::shared_ptr<ISessionCallback> cb
  * enrollment nor authentication captures anything.
  */
 static void setTspFod(bool enable) {
-    static const char* const kCommands[] = {"fod_enable", "fod_icon_visible"};
+    static const char* const kCommands[] = {"fod_enable"};
 
     for (const char* command : kCommands) {
         int fd = open("/sys/class/sec/tsp/cmd", O_WRONLY | O_CLOEXEC);
