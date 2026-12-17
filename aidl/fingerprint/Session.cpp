@@ -17,6 +17,7 @@
 #include <dirent.h>
 #include <endian.h>
 #include <fcntl.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include <cerrno>
@@ -47,6 +48,14 @@ Session::Session(LegacyHAL hal, int userId, std::shared_ptr<ISessionCallback> cb
 
     char filename[64];
     snprintf(filename, sizeof(filename), FINGERPRINT_DATA_DIR, userId);
+
+    // BAuthService stores the templates in this per-user directory but does
+    // not create it; without it the template is never written and the
+    // framework is left with an enrollment that cannot authenticate.
+    if (mkdir(filename, 0770) != 0 && errno != EEXIST) {
+        PLOG(ERROR) << "Failed to create " << filename;
+    }
+
     mHal.ss_fingerprint_set_active_group(userId, filename);
 }
 
@@ -95,14 +104,15 @@ ndk::ScopedAStatus Session::enroll(const HardwareAuthToken& hat,
                                    std::shared_ptr<ICancellationSignal>* out) {
     LOG(INFO) << "enroll";
 
+    // The stock HAL forwards the enrollment to the vendor library without any
+    // sehRequest() prologue; the ENROLL_TYPE/ENROLL_SESSION and display-state
+    // requests make the TA cap the session and fail on the last sample.
+    // The TA refuses the enrollment with SEM_FINGERPRINT_ERROR_CALIBRATION
+    // until the sensor has calibrated its background estimate, so request the
+    // calibration and wait for it once the session has started.
     if (FingerprintHalProperties::force_calibrate().value_or(false)) {
         mCaptureReady = false;
         mHal.request(SEM_REQUEST_FORCE_CBGE, 1);
-    }
-
-    mHal.request(FINGERPRINT_REQUEST_ENROLL_TYPE, 1);
-    if (FingerprintHalProperties::tsp_fod().value_or(false)) {
-        mHal.request(36, static_cast<int32_t>(mDisplayState));
     }
 
     hw_auth_token_t authToken{};
@@ -309,11 +319,6 @@ ndk::ScopedAStatus Session::onPointerUpWithContext(const PointerContext& context
 
 ndk::ScopedAStatus Session::onContextChanged(const OperationContext& context) {
     mDisplayState = context.displayState;
-    // Samsung request 36 (set_display_status); the vendor library uses it to
-    // select the sensor capture mode.
-    if (FingerprintHalProperties::tsp_fod().value_or(false)) {
-        mHal.request(36, static_cast<int32_t>(mDisplayState));
-    }
     return ndk::ScopedAStatus::ok();
 }
 
